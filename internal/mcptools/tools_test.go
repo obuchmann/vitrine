@@ -3,7 +3,9 @@ package mcptools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http/httptest"
 	"os"
@@ -134,6 +136,54 @@ func TestTools(t *testing.T) {
 	instr := e.cs.InitializeResult().Instructions
 	if !strings.Contains(instr, `curl -s -H "@/state/auth"`) || strings.Contains(instr, token) {
 		t.Errorf("instructions must name the token file, not the token:\n%s", instr)
+	}
+}
+
+func TestPublishRelativePathNotFound(t *testing.T) {
+	e := newEnv(t, nil)
+	out, errText := e.call("publish_prototype", map[string]any{"path": filepath.Join("sub", "missing.html")})
+	if out != nil {
+		t.Fatalf("publishing a missing file succeeded: %v", out)
+	}
+	for _, want := range []string{e.repo, "relative path", "absolute path always works"} {
+		if !strings.Contains(errText, want) {
+			t.Errorf("error lacks %q: %s", want, errText)
+		}
+	}
+}
+
+func TestPublishRelativePathNotFoundWraps(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tl := &tools{Options: Options{Dir: dir}}
+	_, _, err := tl.publish(context.Background(), nil, publishIn{Path: "missing.html"})
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("error does not wrap fs.ErrNotExist: %v", err)
+	}
+	if !strings.Contains(err.Error(), dir) {
+		t.Errorf("error lacks the base directory: %v", err)
+	}
+}
+
+func TestPublishAbsolutePathNotFound(t *testing.T) {
+	e := newEnv(t, nil)
+	_, errText := e.call("publish_prototype", map[string]any{"path": filepath.Join(e.repo, "missing.html")})
+	if errText == "" {
+		t.Fatal("publishing a missing file succeeded")
+	}
+	if strings.Contains(errText, "started in") || strings.Contains(errText, "relative path") {
+		t.Errorf("absolute path error holds the relative hint: %s", errText)
+	}
+}
+
+func TestPublishRelativePathExists(t *testing.T) {
+	e := newEnv(t, nil)
+	e.write(filepath.Join("sub", "ok.html"), page)
+	pub := e.mustCall("publish_prototype", map[string]any{"path": filepath.Join("sub", "ok.html")})
+	if pub["url"] == nil {
+		t.Fatalf("no url in result: %v", pub)
 	}
 }
 
