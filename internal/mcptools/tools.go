@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -201,7 +202,8 @@ func (t *tools) publish(ctx context.Context, _ *mcp.CallToolRequest, in publishI
 		return nil, publishOut{}, errors.New("path is required: the HTML file to publish, best as an absolute path")
 	}
 	path := in.Path
-	if !filepath.IsAbs(path) {
+	relative := !filepath.IsAbs(path)
+	if relative {
 		path = filepath.Join(t.Dir, path)
 	}
 	name, err := resolveName(t.Dir, path, in.Name)
@@ -210,6 +212,9 @@ func (t *tools) publish(ctx context.Context, _ *mcp.CallToolRequest, in publishI
 	}
 	html, err := os.ReadFile(path)
 	if err != nil {
+		if relative && errors.Is(err, fs.ErrNotExist) {
+			return nil, publishOut{}, fmt.Errorf("%s: no such file; a relative path is resolved against %s, the directory the session started in. An absolute path always works: %w", in.Path, t.Dir, err)
+		}
 		return nil, publishOut{}, err
 	}
 	res, err := t.Client.Publish(ctx, client.PublishInput{Name: name, HTML: html, KeepFor: in.KeepFor, Context: in.Context})

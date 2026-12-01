@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1]
+
+### Fixed
+
+- `publish_prototype` names the base directory when a relative `path` does not exist, and says that an absolute path always works ([#18](https://github.com/obuchmann/vitrine/issues/18)). Resolving the path with MCP roots is not part of this fix.
+
 ## [0.2.0] - 2026-10-30
 
 Feedback in place: people comment on elements of a prototype, and the agent answers there.
